@@ -1,0 +1,12 @@
+CREATE DATABASE booksdb;
+
+USE booksdb;
+
+CREATE TABLE books (
+    isbn      INT PRIMARY KEY,
+    title     VARCHAR(100),
+    copyright INT,
+    edition   VARCHAR(20),
+    price     DECIMAL(10,2),
+    quantity  INT
+);
