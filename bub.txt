@@ -1,0 +1,118 @@
+<?php
+include 'conn.php';
+
+$prompt      = "";
+$promptColor = "blue";
+$isbn = $title = $copyright = $edition = $price = $quantity = "";
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action    = $_POST['action'] ?? '';
+    $isbn      = trim($_POST['isbn'] ?? '');
+    $title     = trim($_POST['title'] ?? '');
+    $copyright = trim($_POST['copyright'] ?? '');
+    $edition   = trim($_POST['edition'] ?? '');
+    $price     = trim($_POST['price'] ?? '');
+    $quantity  = trim($_POST['quantity'] ?? '');
+
+    // SEARCH
+    if ($action === 'search') {
+        if (empty($isbn)) {
+            $prompt = "Please enter an ISBN to search.";
+            $promptColor = "red";
+        } else {
+            $stmt = $conn->prepare("SELECT * FROM books WHERE isbn = ?");
+            $stmt->bind_param("i", $isbn);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            if ($row = $result->fetch_assoc()) {
+                $title = $row['title']; $copyright = $row['copyright'];
+                $edition = $row['edition']; $price = $row['price'];
+                $quantity = $row['quantity'];
+                $prompt = "ITEM IS FOUND"; $promptColor = "blue";
+            } else {
+                $title = $copyright = $edition = $price = $quantity = "";
+                $prompt = "ITEM NOT FOUND"; $promptColor = "red";
+            }
+        }
+    }
+
+    // ADD
+    elseif ($action === 'add') {
+        if (empty($isbn) && empty($title)) {
+            $prompt = "NO RECORD TO ADD"; $promptColor = "red";
+        } else {
+            $check = $conn->prepare("SELECT isbn FROM books WHERE isbn = ?");
+            $check->bind_param("i", $isbn); $check->execute(); $check->store_result();
+            if ($check->num_rows > 0) {
+                $prompt = "RECORD ALREADY EXISTS"; $promptColor = "red";
+            } else {
+                $stmt = $conn->prepare("INSERT INTO books VALUES (?,?,?,?,?,?)");
+                $stmt->bind_param("isisdi", $isbn, $title, $copyright, $edition, $price, $quantity);
+                $stmt->execute();
+                $prompt = "RECORD SUCCESSFULLY SAVED"; $promptColor = "green";
+                $isbn = $title = $copyright = $edition = $price = $quantity = "";
+            }
+        }
+    }
+
+    // EDIT
+    elseif ($action === 'edit') {
+        if (empty($isbn) && empty($title)) {
+            $prompt = "NO RECORD TO EDIT"; $promptColor = "red";
+        } else {
+            $check = $conn->prepare("SELECT isbn FROM books WHERE isbn = ?");
+            $check->bind_param("i", $isbn); $check->execute(); $check->store_result();
+            if ($check->num_rows === 0) {
+                $prompt = "ISBN# IS NOT FOUND"; $promptColor = "red";
+            } else {
+                $stmt = $conn->prepare("UPDATE books SET title=?, copyright=?, edition=?, price=?, quantity=? WHERE isbn=?");
+                $stmt->bind_param("sisidi", $title, $copyright, $edition, $price, $quantity, $isbn);
+                $stmt->execute();
+                $prompt = "RECORD SUCCESSFULLY UPDATED"; $promptColor = "yellow";
+            }
+        }
+    }
+
+    // DELETE
+    elseif ($action === 'delete') {
+        if (empty($isbn)) {
+            $prompt = "Please search a record first."; $promptColor = "red";
+        } else {
+            $check = $conn->prepare("SELECT isbn FROM books WHERE isbn = ?");
+            $check->bind_param("i", $isbn); $check->execute(); $check->store_result();
+            if ($check->num_rows === 0) {
+                $prompt = "ITEM NOT FOUND"; $promptColor = "red";
+            } else {
+                $stmt = $conn->prepare("DELETE FROM books WHERE isbn = ?");
+                $stmt->bind_param("i", $isbn); $stmt->execute();
+                $prompt = "RECORD SUCCESSFULLY DELETED"; $promptColor = "green";
+                $isbn = $title = $copyright = $edition = $price = $quantity = "";
+            }
+        }
+    }
+}
+
+// Fetch all books
+$allBooks = $conn->query("SELECT *, (price * quantity) AS total FROM books ORDER BY isbn");
+$rows = []; $grandTotal = 0; $totalQty = 0;
+while ($row = $allBooks->fetch_assoc()) {
+    $rows[] = $row;
+    $grandTotal += $row['total'];
+    $totalQty   += $row['quantity'];
+}
+
+// Prompt color classes
+$promptClasses = [
+    'blue'   => 'bg-blue-900 border-blue-400 text-blue-300',
+    'green'  => 'bg-green-900 border-green-400 text-green-300',
+    'red'    => 'bg-red-900 border-red-400 text-red-300',
+    'yellow' => 'bg-yellow-900 border-yellow-400 text-yellow-300',
+];
+$pc = $promptClasses[$promptColor] ?? $promptClasses['blue'];
+?>
+
+
+<!-- PROMPT -->
+    <div class=" <?= $pc ?>" style="margin-bottom:5px;">
+      <?= htmlspecialchars($prompt ?: 'Ready.') ?>
+    </div>
